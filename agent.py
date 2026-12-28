@@ -104,3 +104,16 @@ def run_research(question, llm=None, search_fn=None):
     if not question:
         raise ValueError("question must not be empty")
     return build_graph(llm, search_fn).invoke({"question": question})
+
+# --- Quality layer: retries + citation validation ---
+from quality import with_retries, validate_citations
+_orig_run_research = run_research
+def run_research(question, llm=None, search_fn=None):  # noqa: F811
+    wrapped_llm = (lambda prompt: with_retries(lambda: llm(prompt), attempts=3)) if callable(llm) else llm
+    base_search = search_fn or search_web
+    wrapped_search = lambda q, max_results=3: with_retries(lambda: base_search(q, max_results=max_results), attempts=3)
+    result = _orig_run_research(question, wrapped_llm, wrapped_search)
+    cleaned, report = validate_citations(result.get('report', ''), result.get('sources', []))
+    result['report'] = cleaned
+    result['citation_report'] = report
+    return result

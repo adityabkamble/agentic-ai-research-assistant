@@ -198,3 +198,18 @@ def search_web(query, max_results=3, session=None):  # noqa: F811
     if results:
         return results
     return search_apis(query, max_results, session)
+
+def search_web(query, max_results=3, session=None):  # noqa: F811
+    """Merge free API sources with web results, ranked by relevance.
+
+    The original web search falls back to Wikipedia alone when engines
+    are blocked; API sources (GitHub/arXiv/HN) are more relevant for
+    technical topics, so they are always merged in.
+    """
+    merged, seen = [], set()
+    for result in search_apis(query, max_results, session) + _web_search(query, max_results, session):
+        if result["url"] not in seen:
+            seen.add(result["url"])
+            merged.append(result)
+    merged.sort(key=lambda r: _relevance(r, query), reverse=True)
+    return merged[:max_results]

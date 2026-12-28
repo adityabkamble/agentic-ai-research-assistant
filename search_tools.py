@@ -117,3 +117,84 @@ def parse_mojeek(page, max_results=3):
 
 
 ENGINES.insert(0, ("https://www.mojeek.com/search", "q", parse_mojeek))
+
+# --- Free API sources (no key): GitHub, arXiv, Hacker News ---
+# General web engines are often blocked from cloud IPs, so these APIs
+# provide relevant technical sources for topics like LangGraph.
+
+def _get_json(url, params, session=None):
+    response = (session or requests).get(url, params=params, headers=HEADERS, timeout=10)
+    response.raise_for_status()
+    return response.json()
+
+
+def search_github(query, max_results=3, session=None):
+    data = _get_json("https://api.github.com/search/repositories",
+                     {"q": keyword_query(query), "sort": "stars", "per_page": max_results}, session)
+    return [{"title": item["full_name"], "url": item["html_url"],
+             "snippet": (item.get("description") or "") + f" (GitHub repository, {item.get('stargazers_count', 0)} stars)"}
+            for item in data.get("items", [])[:max_results]]
+
+
+def parse_arxiv(feed, max_results=3):
+    entries = re.findall(r"<entry>(.*?)</entry>", feed, re.S)
+    results = []
+    for entry in entries[:max_results]:
+        title = re.search(r"<title>(.*?)</title>", entry, re.S)
+        link = re.search(r"<id>(.*?)</id>", entry, re.S)
+        summary = re.search(r"<summary>(.*?)</summary>", entry, re.S)
+        if title and link:
+            results.append({"title": _clean(title.group(1)), "url": _clean(link.group(1)),
+                            "snippet": _clean(summary.group(1))[:400] if summary else ""})
+    return results
+
+
+def search_arxiv(query, max_results=3, session=None):
+    response = (session or requests).get(
+        "https://export.arxiv.org/api/query",
+        params={"search_query": "all:" + keyword_query(query), "max_results": max_results},
+        headers=HEADERS, timeout=10)
+    response.raise_for_status()
+    return parse_arxiv(response.text, max_results)
+
+
+def search_hacker_news(query, max_results=3, session=None):
+    data = _get_json("https://hn.algolia.com/api/v1/search",
+                     {"query": keyword_query(query), "tags": "story", "hitsPerPage": max_results}, session)
+    return [{"title": hit.get("title") or "Hacker News story",
+             "url": hit.get("url") or f"https://news.ycombinator.com/item?id={hit.get('objectID')}",
+             "snippet": f"Hacker News discussion, {hit.get('points', 0)} points"}
+            for hit in data.get("hits", [])[:max_results]]
+
+
+def _relevance(result, query):
+    words = keyword_query(query).split()
+    title = result["title"].lower()
+    snippet = result["snippet"].lower()
+    return sum(3 for w in words if w in title) + sum(1 for w in words if w in snippet)
+
+
+def search_apis(query, max_results=3, session=None):
+    merged, seen = [], set()
+    for finder, limit in [(search_github, 2), (search_arxiv, 1),
+                          (search_hacker_news, 1), (search_wikipedia, 1)]:
+        try:
+            for result in finder(query, limit, session):
+                if result["url"] not in seen:
+                    seen.add(result["url"])
+                    merged.append(result)
+        except Exception:
+            continue
+    merged.sort(key=lambda r: _relevance(r, query), reverse=True)
+    return merged[:max_results]
+
+
+_web_search = search_web
+
+
+def search_web(query, max_results=3, session=None):  # noqa: F811
+    """Web engines first; free API sources merged in for relevance."""
+    results = _web_search(query, max_results, session)
+    if results:
+        return results
+    return search_apis(query, max_results, session)

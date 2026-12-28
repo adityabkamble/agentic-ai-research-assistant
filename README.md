@@ -89,3 +89,5 @@ Tests use a fake LLM and fake search, so they need no keys or network.
 ##Live demo
 
 https://adityabkamble-agentic-research.streamlit.app/
+## Screenshot
+![Live app](https://image.thum.io/get/width/900/https://adityabkamble-agentic-research.streamlit.app/)

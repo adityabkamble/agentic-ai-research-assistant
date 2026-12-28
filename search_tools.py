@@ -244,3 +244,43 @@ def search_apis(query, max_results=3, session=None):  # noqa: F811
             continue
     merged.sort(key=lambda r: _relevance(r, query), reverse=True)
     return merged[:max_results]
+
+def search_searx(query, max_results=3, session=None):
+    for base in ['https://searx.be', 'https://search.bus-hit.me', 'https://searx.tiekoetter.com']:
+        try:
+            data = _get_json(base + '/search', {'q': query, 'format': 'json'}, session)
+            results = [{'title': r.get('title', ''), 'url': r.get('url', ''), 'snippet': r.get('content', '')} for r in data.get('results', [])[:max_results] if r.get('url')]
+            if results:
+                return results
+        except Exception:
+            continue
+    return []
+
+
+def parse_brave(page, max_results=3):
+    links = re.findall(r'<a[^>]+href="(https?://[^"]+)"[^>]*class="[^"]*result-header[^"]*"[^>]*>(.*?)</a>', page, re.S)
+    if not links:
+        links = re.findall(r'class="[^"]*snippet[^\"]*"[^>]*>.*?<a[^>]+href="(https?://[^"]+)"[^>]*>(.*?)</a>', page, re.S)
+    return [{'title': _clean(t), 'url': u, 'snippet': ''} for u, t in links[:max_results]]
+
+
+def search_brave(query, max_results=3, session=None):
+    response = (session or requests).get('https://search.brave.com/search', params={'q': query}, headers=HEADERS, timeout=10)
+    response.raise_for_status()
+    return parse_brave(response.text, max_results)
+
+
+_prev_search_apis = search_apis
+
+
+def search_apis(query, max_results=3, session=None):  # noqa: F811
+    merged, seen = [], set()
+    for finder, limit in [(search_searx, 3), (search_brave, 2), (search_github, 2), (search_ddg_instant, 1), (search_wikipedia, 1)]:
+        try:
+            for result in finder(query, limit, session):
+                if result['url'] not in seen and _relevance(result, query) > 0:
+                    seen.add(result['url']); merged.append(result)
+        except Exception:
+            continue
+    merged.sort(key=lambda r: _relevance(r, query), reverse=True)
+    return merged[:max_results] or _prev_search_apis(query, max_results, session)

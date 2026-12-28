@@ -56,3 +56,17 @@ def test_arxiv_parsing_and_relevance():
     good = {"title": "langchain-ai/langgraph", "snippet": "agent framework"}
     bad = {"title": "Scala", "snippet": "language"}
     assert _relevance(good, "LangGraph vs LangChain") > _relevance(bad, "LangGraph vs LangChain")
+
+from quality import make_pdf, validate_citations, with_retries
+def test_retries_and_citation_validation():
+    calls = {'n': 0}
+    def flaky():
+        calls['n'] += 1
+        if calls['n'] < 3:
+            raise RuntimeError('boom')
+        return 'ok'
+    assert with_retries(flaky, delay=0) == 'ok'
+    cleaned, report = validate_citations('A [1] B [9]', [{'title': 'x'}])
+    assert '[9]' not in cleaned and report['invalid'] == [9]
+def test_make_pdf():
+    assert make_pdf('Title', 'Hello (world)').startswith(b'%PDF')

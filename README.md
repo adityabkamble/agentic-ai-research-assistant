@@ -91,3 +91,17 @@ Tests use a fake LLM and fake search, so they need no keys or network.
 https://adityabkamble-agentic-research.streamlit.app/
 ## Screenshot
 ![Live app](https://image.thum.io/get/width/900/https://adityabkamble-agentic-research.streamlit.app/)
+
+## Differentiator
+
+Agentic web research: unlike the document-RAG chatbot in this portfolio, this project plans its own searches and gathers live web/arXiv sources before writing.
+
+## Limitations
+
+- The graph is a fixed planner → researcher → writer pipeline with 3 planned queries; there is no reflection/retry loop or follow-up search round.
+- The researcher uses search-result snippets rather than fetching and reading full source pages, so citation quality depends on snippet quality.
+- Report quality depends on the Groq model and free search backends; no formal evaluation set or citation-accuracy metric is included yet.
+
+## Tests
+
+7 pytest tests in `test_agent.py`, run in CI.

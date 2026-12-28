@@ -213,3 +213,34 @@ def search_web(query, max_results=3, session=None):  # noqa: F811
             merged.append(result)
     merged.sort(key=lambda r: _relevance(r, query), reverse=True)
     return merged[:max_results]
+
+def search_openalex(query, max_results=3, session=None):
+    data = _get_json('https://api.openalex.org/works', {'search': keyword_query(query), 'per-page': max_results}, session)
+    return [{'title': w.get('display_name') or 'OpenAlex work', 'url': w.get('doi') or w.get('id'), 'snippet': 'OpenAlex scholarly work, cited by ' + str(w.get('cited_by_count', 0))} for w in data.get('results', [])[:max_results] if w.get('doi') or w.get('id')]
+
+
+def search_ddg_instant(query, max_results=3, session=None):
+    data = _get_json('https://api.duckduckgo.com/', {'q': query, 'format': 'json', 'no_html': 1}, session)
+    results = []
+    if data.get('AbstractURL'):
+        results.append({'title': data.get('Heading') or query, 'url': data['AbstractURL'], 'snippet': data.get('AbstractText', '')})
+    for topic in data.get('RelatedTopics', []):
+        if topic.get('FirstURL') and len(results) < max_results:
+            results.append({'title': topic.get('Text', '')[:80], 'url': topic['FirstURL'], 'snippet': topic.get('Text', '')})
+    return results[:max_results]
+
+
+_orig_search_apis = search_apis
+
+
+def search_apis(query, max_results=3, session=None):  # noqa: F811
+    merged, seen = [], set()
+    for finder, limit in [(search_github, 2), (search_ddg_instant, 2), (search_openalex, 1), (search_arxiv, 1), (search_hacker_news, 1), (search_wikipedia, 1)]:
+        try:
+            for result in finder(query, limit, session):
+                if result['url'] not in seen:
+                    seen.add(result['url']); merged.append(result)
+        except Exception:
+            continue
+    merged.sort(key=lambda r: _relevance(r, query), reverse=True)
+    return merged[:max_results]

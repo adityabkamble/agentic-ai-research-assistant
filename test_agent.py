@@ -48,3 +48,11 @@ def test_ddg_parsing():
 
 def test_format_sources():
     assert format_sources([{"title": "T", "url": "https://x"}]) == "[1] T - https://x"
+
+def test_arxiv_parsing_and_relevance():
+    from search_tools import _relevance, parse_arxiv
+    feed = "<entry><title>LangGraph Agents</title><id>https://arxiv.org/abs/1</id><summary>About langgraph</summary></entry>"
+    assert parse_arxiv(feed)[0]["url"] == "https://arxiv.org/abs/1"
+    good = {"title": "langchain-ai/langgraph", "snippet": "agent framework"}
+    bad = {"title": "Scala", "snippet": "language"}
+    assert _relevance(good, "LangGraph vs LangChain") > _relevance(bad, "LangGraph vs LangChain")

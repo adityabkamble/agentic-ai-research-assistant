@@ -105,3 +105,15 @@ def search_web(query, max_results=3, session=None):
         return search_wikipedia(query, max_results, session)
     except Exception:
         return []
+
+def parse_mojeek(page, max_results=3):
+    links = re.findall(r'<a[^>]+class=["\']title["\'][^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', page, re.S)
+    snippets = re.findall(r'<p class=["\']s["\'][^>]*>(.*?)</p>', page, re.S)
+    results = []
+    for i, (href, title) in enumerate(links[:max_results]):
+        results.append({"title": _clean(title), "url": _real_url(href),
+                        "snippet": _clean(snippets[i]) if i < len(snippets) else ""})
+    return [r for r in results if r["url"].startswith("http")]
+
+
+ENGINES.insert(0, ("https://www.mojeek.com/search", "q", parse_mojeek))

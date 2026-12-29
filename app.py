@@ -1,7 +1,7 @@
 import streamlit as st
 from agent import run_research
 from llm import DEFAULT_MODEL, get_llm
-from quality import make_pdf
+from quality import make_pdf, validate_citations
 st.set_page_config(page_title='Agentic AI Research Assistant', page_icon='🔎')
 st.title('🔎 Agentic AI Research Assistant')
 st.caption('LangGraph planner → researcher → writer, with retries, citation validation and PDF export.')
@@ -23,9 +23,9 @@ if st.button('Research', type='primary') and question.strip():
 result = st.session_state.get('result')
 if result:
     st.subheader('Plan'); st.write(result.get('plan', []))
-    st.subheader('Report'); st.markdown(result.get('report', ''))
-    cr = result.get('citation_report') or {}
-    st.caption(f"Citation check: {len(cr.get('valid', []))} valid, {len(cr.get('invalid', []))} invalid removed, {cr.get('source_count', 0)} sources.")
+    cleaned, cr = (result.get('report', ''), result['citation_report']) if result.get('citation_report') and result['citation_report'].get('source_count') == len(result.get('sources', [])) else validate_citations(result.get('report', ''), result.get('sources', [])); result['report'] = cleaned; result['citation_report'] = cr; st.subheader('Report'); st.markdown(cleaned)
+    
+    st.subheader('Report'); st.markdown(cleaned); st.caption(f"Citation check: {len(cr.get('valid', []))} valid, {len(cr.get('invalid', []))} invalid removed, {cr.get('source_count', 0)} sources.")
     st.subheader('Sources')
     for i, s in enumerate(result.get('sources', []), 1):
         st.markdown(f"{i}. [{s.get('title','Source')}]({s.get('url','')})")
